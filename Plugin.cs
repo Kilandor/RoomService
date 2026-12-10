@@ -203,7 +203,7 @@ namespace RoomService
 			}
 			catch (Exception ex)
 			{
-				Utilities.Log(ex.Message, Utilities.LogLevel.Error);
+				Utilities.Log(ex.ToString(), Utilities.LogLevel.Error);
 			}
 		}
 

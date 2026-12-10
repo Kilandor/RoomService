@@ -9,7 +9,6 @@ using ZeepSDK.Scripting.ZUA;
 using System.IO;
 using Newtonsoft.Json;
 using System.Globalization;
-using System.Text;
 using Newtonsoft.Json.Linq;
 using RoomService;
 
@@ -899,9 +898,9 @@ namespace RoomService
 
 		/// @details
 		/// Usage: @code RoomService.SaveLogger("results"); @endcode
-		/// @param fileName File name, .json is added if missing. Invalid file name characters are replaced with _.
+		/// @param fileName File name, .json is added if missing. Invalid file name characters are removed.
 		///
-		/// The file is saved in RoomService's storage folder: %AppData%\\Zeepkist\\Mods\\RoomService
+		/// The file is saved in the BepInEx plugins folder: Zeepkist\\BepInEx\\plugins
 		///
 		/// <h3>Source Code</h3>
 		private void Implementation(string fileName)
@@ -911,11 +910,18 @@ namespace RoomService
 				return;
 			}
 
+			// Remove invalid characters from the file name
+			string sanitizedFileName = string.Concat(fileName.Split(Path.GetInvalidFileNameChars()));
+
 			// Ensure the file name ends with a .json extension
-			if (!fileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+			if (!sanitizedFileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
 			{
-				fileName += ".json";
+				sanitizedFileName += ".json";
 			}
+
+			// Get the plugin folder path and combine it with the sanitized file name
+			string pluginFolderPath = BepInEx.Paths.PluginPath;
+			string filePath = Path.Combine(pluginFolderPath, sanitizedFileName);
 
 			// Combine the dictionaries into a JSON-serializable structure
 			var combinedData = new List<object>();
@@ -940,9 +946,7 @@ namespace RoomService
 
 			// Serialize to JSON
 			string json = JsonConvert.SerializeObject(combinedData, Formatting.Indented);
-
-			// Mod storage sanitizes the name and keeps the file in RoomService's own folder
-			Plugin.Instance.Storage.SaveToFile(fileName, Encoding.UTF8.GetBytes(json));
+			File.WriteAllText(filePath, json);
 		}
 	}
 
@@ -1232,7 +1236,7 @@ namespace RoomService
 		}
 	}
 	
-	/// @brief Lua function to get all players
+	/// @brief Lua function to get a specific player by name
 	public class GetPlayer : ILuaFunction
 	{
 		public string Namespace => "RoomService";
@@ -1248,7 +1252,9 @@ namespace RoomService
 		/// @details
 		/// Usage: @code RoomService.GetPlayer("Kilandor"); @endcode
 		///
-		/// @return A list of <see cref="PlayerTime"/> representing the leaderboard. If unavailable, returns an empty list.
+		/// @param playerName The username of the player to return, without clan tag
+		///
+		/// @return The <see cref="PlayerTime"/> for the player. If the player is not found, returns an empty PlayerTime with SteamID 0.
 		/// @retval Name Username
 		/// @retval Tag User Tag
 		/// @retval FullName Username including tag
@@ -1298,7 +1304,7 @@ namespace RoomService
 		}
 	}
 	
-	/// @brief Lua function to get all players
+	/// @brief Lua function to get a specific player by SteamID
 	public class GetPlayerBySteamID : ILuaFunction
 	{
 		public string Namespace => "RoomService";
@@ -1312,10 +1318,10 @@ namespace RoomService
 		}
 
 		/// @details
-		/// Usage: @code RoomService.GetPlayer("76561197993793009"); @endcode
+		/// Usage: @code RoomService.GetPlayerBySteamID("76561197993793009"); @endcode
 		/// @param steamID The SteamID of the player to return
 		///
-		/// @return A list of <see cref="PlayerTime"/> representing the leaderboard. If unavailable, returns an empty list.
+		/// @return The <see cref="PlayerTime"/> for the player. If the player is not found, returns an empty PlayerTime with SteamID 0.
 		/// @retval Name Username
 		/// @retval Tag User Tag
 		/// @retval FullName Username including tag
