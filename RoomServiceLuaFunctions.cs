@@ -105,7 +105,8 @@ namespace RoomService
 				return;
 			}
 
-			PlayerManager.Instance.messenger.Log(message, time);
+			// ZeepSDK keeps this in step with the game, the game's own Log signature changed
+			ZeepSDK.Messaging.MessengerApi.Log(message, time);
 		}
 	}
 
@@ -1417,6 +1418,12 @@ namespace RoomService
 				JToken expected = JsonConvert.DeserializeObject<JToken>(json.ToString(Formatting.None));
 				JToken saved = Plugin.Instance.Storage.LoadFromJson<JToken>(file);
 				return JToken.DeepEquals(expected, saved);
+			}
+			catch (InvalidOperationException e)
+			{
+				// Table can't be saved (contains itself or nested too deep), the message says which
+				Utilities.Log($"SaveData '{name}': {e.Message}", Utilities.LogLevel.Warning);
+				return false;
 			}
 			catch (Exception e)
 			{
