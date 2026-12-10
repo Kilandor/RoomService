@@ -1390,6 +1390,7 @@ namespace RoomService
 		/// Saves a Lua table as JSON in RoomService's storage. An existing file with the same name is replaced.
 		/// Tables with sequential keys 1..n are saved as arrays, any other table as an object.
 		/// Functions, userdata and nil values are not saved. Keys that are not strings or numbers are skipped.
+		/// Number keys and string keys are kept apart, so t[2] and t["2"] both load back as they were saved.
 		/// A table that contains itself, or is nested more than 100 levels deep, can't be saved.
 		///
 		/// @param name File name without extension, invalid path characters are replaced with _.
@@ -1410,14 +1411,8 @@ namespace RoomService
 
 			try
 			{
-				string file = LuaStorageUtils.FileName(name);
-				JToken json = JToken.FromObject(LuaStorageUtils.ToPlain(data));
-				Plugin.Instance.Storage.SaveToJson(file, json);
-
-				// ZeepSDK logs and swallows its own write errors, so read the file back to confirm it was written
-				JToken expected = JsonConvert.DeserializeObject<JToken>(json.ToString(Formatting.None));
-				JToken saved = Plugin.Instance.Storage.LoadFromJson<JToken>(file);
-				return JToken.DeepEquals(expected, saved);
+				LuaStorageUtils.Save(name, data);
+				return true;
 			}
 			catch (InvalidOperationException e)
 			{
@@ -1461,16 +1456,9 @@ namespace RoomService
 		/// <h3>Source Code</h3>
 		private DynValue Implementation(Script script, string name)
 		{
-			string file = LuaStorageUtils.FileName(name);
-			if (!Plugin.Instance.Storage.JsonFileExists(file))
-			{
-				return DynValue.Nil;
-			}
-
 			try
 			{
-				JToken token = Plugin.Instance.Storage.LoadFromJson<JToken>(file);
-				return LuaStorageUtils.FromJson(script, token);
+				return LuaStorageUtils.Load(script, name);
 			}
 			catch (Exception e)
 			{
@@ -1506,7 +1494,7 @@ namespace RoomService
 		{
 			try
 			{
-				return Plugin.Instance.Storage.JsonFileExists(LuaStorageUtils.FileName(name));
+				return LuaStorageUtils.Exists(name);
 			}
 			catch (Exception e)
 			{
@@ -1542,17 +1530,9 @@ namespace RoomService
 		/// <h3>Source Code</h3>
 		private bool Implementation(string name)
 		{
-			string file = LuaStorageUtils.FileName(name);
 			try
 			{
-				if (!Plugin.Instance.Storage.JsonFileExists(file))
-				{
-					return false;
-				}
-				Plugin.Instance.Storage.DeleteJsonFile(file);
-
-				// ZeepSDK logs and swallows its own delete errors, so check the file is really gone
-				return !Plugin.Instance.Storage.JsonFileExists(file);
+				return LuaStorageUtils.Delete(name);
 			}
 			catch (Exception e)
 			{

@@ -8,7 +8,6 @@ using System.Collections.Generic;
 using System.Linq;
 using BepInEx.Configuration;
 using BepInEx.Logging;
-using ZeepSDK.Storage;
 
 namespace RoomService
 {
@@ -39,7 +38,6 @@ namespace RoomService
 		public static Plugin Instance;
 		
 		public static ManualLogSource baseLogger;
-		public IModStorage Storage { get; private set; }
 		
 		public ConfigEntry<bool> debugEnabled;
 
@@ -172,7 +170,6 @@ namespace RoomService
 			harmony.PatchAll();
 
 			Instance = this;
-			Storage = StorageApi.CreateModStorage(this);
 			baseLogger = Logger;
 
 			//Register all required types.

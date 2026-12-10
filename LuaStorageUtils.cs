@@ -1,19 +1,69 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using MoonSharp.Interpreter;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 namespace RoomService;
-/// Converts between Lua tables and JSON for RoomService storage
+/// Converts between Lua tables and JSON, and reads and writes RoomService's Lua storage files
 internal static class LuaStorageUtils
 {
 	/// Deepest table nesting that can be saved
 	private const int MaxDepth = 100;
 
-	/// Prefix keeps Lua files apart from the plugin's own storage files
-	public static string FileName(string name) => "lua_" + name;
+	/// Same folder ZeepSDK's mod storage uses for RoomService, so existing saves are still found
+	internal static string StorageFolder = Path.Combine(
+		Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Zeepkist", "Mods", MyPluginInfo.PLUGIN_GUID);
+
+	private static readonly char[] InvalidChars = Path.GetInvalidFileNameChars().Concat(Path.GetInvalidPathChars()).Distinct().ToArray();
+
+	/// Strings stay strings when loading, even if they look like dates
+	private static readonly JsonSerializerSettings LoadSettings = new JsonSerializerSettings { DateParseHandling = DateParseHandling.None };
+
+	/// Full path for a Lua save. The lua_ prefix keeps Lua files apart from the plugin's own files,
+	/// invalid file name characters are replaced with _ (the same way ZeepSDK does).
+	public static string FilePath(string name)
+	{
+		var sanitized = new string(("lua_" + name).Select(c => InvalidChars.Contains(c) ? '_' : c).ToArray());
+		return Path.Combine(StorageFolder, sanitized) + ".json";
+	}
+
+	/// Saves a table. Throws if the table can't be saved or the file can't be written.
+	public static void Save(string name, Table data)
+	{
+		string json = JsonConvert.SerializeObject(ToPlain(data), Formatting.Indented);
+		Directory.CreateDirectory(StorageFolder);
+		File.WriteAllText(FilePath(name), json);
+	}
+
+	/// Loads a table, or nil if the file doesn't exist. Throws if the file can't be read or parsed.
+	public static DynValue Load(Script script, string name)
+	{
+		string path = FilePath(name);
+		if (!File.Exists(path))
+		{
+			return DynValue.Nil;
+		}
+		JToken token = JsonConvert.DeserializeObject<JToken>(File.ReadAllText(path), LoadSettings);
+		return FromJson(script, token);
+	}
+
+	public static bool Exists(string name) => File.Exists(FilePath(name));
+
+	/// Deletes a save. Returns false if it didn't exist, throws if it couldn't be deleted.
+	public static bool Delete(string name)
+	{
+		string path = FilePath(name);
+		if (!File.Exists(path))
+		{
+			return false;
+		}
+		File.Delete(path);
+		return true;
+	}
 
 	/// Lua value -> Dictionary/List/primitive for Json.NET.
 	/// Throws InvalidOperationException if a table contains itself or is nested too deep.
@@ -68,12 +118,23 @@ internal static class LuaStorageUtils
 			var dict = new Dictionary<string, object>();
 			foreach (TablePair p in t.Pairs)
 			{
-				// Only string and number keys can be stored as JSON property names
-				string key = p.Key.CastToString();
-				if (key == null)
+				// String keys are stored as-is, number keys as "[3]" so they load back as numbers.
+				// A string key that starts with [ gets one extra [ so it can't be mistaken for a number key.
+				// Other key types (booleans, tables, functions) can't be stored and are skipped.
+				string key;
+				if (p.Key.Type == DataType.String)
+				{
+					key = p.Key.String.StartsWith("[") ? "[" + p.Key.String : p.Key.String;
+				}
+				else if (p.Key.Type == DataType.Number)
+				{
+					key = "[" + NumberKeyText(p.Key.Number) + "]";
+				}
+				else
 				{
 					continue;
 				}
+
 				dict[key] = ToPlain(p.Value, parents, depth + 1);
 			}
 			return dict;
@@ -99,10 +160,14 @@ internal static class LuaStorageUtils
 				var table = new Table(script);
 				foreach (JProperty p in ((JObject)token).Properties())
 				{
-					// Number keys were saved as text, give them back as numbers so t[1] still works
-					if (IsIntegerKey(p.Name, out long index))
+					if (p.Name.StartsWith("[["))
 					{
-						table[index] = FromJson(script, p.Value);
+						// Escaped string key, see ToPlain
+						table[p.Name.Substring(1)] = FromJson(script, p.Value);
+					}
+					else if (IsNumberKey(p.Name, out double number))
+					{
+						table[number] = FromJson(script, p.Value);
 					}
 					else
 					{
@@ -128,18 +193,23 @@ internal static class LuaStorageUtils
 				return DynValue.NewBoolean(token.Value<bool>());
 			case JTokenType.String:
 				return DynValue.NewString(token.Value<string>());
-			case JTokenType.Date:
-				// Json.NET reads ISO date strings as dates, turn them back into the text that was saved
-				return DynValue.NewString(token.Value<DateTime>().ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK", CultureInfo.InvariantCulture));
 			default:
 				return DynValue.Nil;
 		}
 	}
 
-	/// True for keys written exactly like an integer ("3", "-2"), not "03" or "3.0"
-	private static bool IsIntegerKey(string key, out long value)
+	private static string NumberKeyText(double number) => number.ToString("R", CultureInfo.InvariantCulture);
+
+	/// True for keys saved from a number key, written exactly as "[3]" or "[-1.5]"
+	private static bool IsNumberKey(string key, out double number)
 	{
-		return long.TryParse(key, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value)
-			&& value.ToString(CultureInfo.InvariantCulture) == key;
+		number = 0;
+		if (key.Length < 3 || key[0] != '[' || key[key.Length - 1] != ']')
+		{
+			return false;
+		}
+		string inner = key.Substring(1, key.Length - 2);
+		return double.TryParse(inner, NumberStyles.Float, CultureInfo.InvariantCulture, out number)
+			&& NumberKeyText(number) == inner;
 	}
 }
