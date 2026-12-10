@@ -1287,7 +1287,7 @@ namespace RoomService
 			
 			// if not found, create new playertime from game if player exists
 			List<ZeepkistNetworkPlayer> players = ZeepkistNetwork.Players != null ? new List<ZeepkistNetworkPlayer>(ZeepkistNetwork.Players.Values) : new List<ZeepkistNetworkPlayer>();
-			ZeepkistNetworkPlayer p = players.Find(p => p.Username == playerName);
+			ZeepkistNetworkPlayer p = players.Find(p => p.GetUserNameNoTag() == playerName);
 			if (p == null)
 				return new PlayerTime();
 			

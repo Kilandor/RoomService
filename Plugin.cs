@@ -74,12 +74,10 @@ namespace RoomService
 					levelInfo.Add(hash, new LevelInfo() { Hash = hash, Author = level.Author, Name = level.Name, Uid = level.UID });
 					playerTimes.Add(hash, new List<PlayerTime>());
 					firstRun = true; //Used incase this was loaded mid track, to build the full initial data
-					Utilities.Log("[Leaderboard] New level hash", Utilities.LogLevel.Debug);
 				}
 
 				if (ZeepkistNetwork.PlayerList == null)
 				{
-					Utilities.Log("[Leaderboard] Playerlist is null?", Utilities.LogLevel.Debug);
 					return;
 				}
 
@@ -104,7 +102,6 @@ namespace RoomService
 							BestTime = -1,
 							ChatColor = RoomServiceUtils.ColorToHex(player.chatColor)                            
 						};
-						Utilities.Log($"[Leaderboard] Player {playerTime.Name} added", Utilities.LogLevel.Debug);
 
 						playerTimes[hash].Add(playerTime);
 					}
@@ -122,47 +119,12 @@ namespace RoomService
 						LeaderboardItem lbItem = ZeepkistNetwork.GetLeaderboardEntry(player.SteamID);
 						if(lbItem.Username != "")
 						{
-							Utilities.Log($"[Leaderboard] {playerTime.Name} - Time got from leaderboard ", Utilities.LogLevel.Debug);
 							settime = lbItem.Time;   
 						}
 					}
 					else
 						continue;
-					
 
-					if (Plugin.Instance.debugEnabled.Value)
-					{
-						// Local copy, reassigning updatedPlayer would break the match for later players in the loop
-						ZeepkistNetworkPlayer checkedPlayer = player.SteamID == updatedPlayer.SteamID ? updatedPlayer : player;
-						if (checkedPlayer.CurrentResult == null)
-						{
-							Utilities.Log(
-								$"[Leaderboard] {playerTime.Name} - Current Result null",
-								Utilities.LogLevel.Debug);
-						}
-						else
-						{
-							LeaderboardItem lbItem = ZeepkistNetwork.GetLeaderboardEntry(player.SteamID);
-							if (lbItem.Username != "")
-							{
-								if (checkedPlayer.CurrentResult.Time != lbItem.Time)
-								{
-									Utilities.Log(
-										$"[Leaderboard] {playerTime.Name} - ZN {checkedPlayer.CurrentResult.Time} | Leaderboard  {lbItem.Time}",
-										Utilities.LogLevel.Warning);
-								}
-								else
-								{
-									Utilities.Log(
-										$"[Leaderboard] {playerTime.Name} - ZN/Leaderboard times match",
-										Utilities.LogLevel.Debug);
-								}
-							}   
-						}
-					}
-					
-					Utilities.Log($"[Leaderboard] {playerTime.Name} - Current Time {settime} ", Utilities.LogLevel.Debug);
-					
 					//Player has a result
 					if (settime != -1)
 					{
@@ -171,12 +133,10 @@ namespace RoomService
 						{
 							//Player updated their time                            
 							playerTime.Time = settime;
-							Utilities.Log($"[Leaderboard] {playerTime.Name} - Set {settime} | Previous {playerTime.Time} | Best {playerTime.BestTime}", Utilities.LogLevel.Debug);
 
 							if(playerTime.Time < playerTime.BestTime || playerTime.BestTime == -1)
 							{
 								playerTime.BestTime = playerTime.Time;
-								Utilities.Log($"[Leaderboard] {playerTime.Name} - New Best time {playerTime.BestTime}", Utilities.LogLevel.Debug);
 							}
 
 							PlayerSetTime?.Invoke(playerTime);
@@ -190,7 +150,6 @@ namespace RoomService
 						{
 							playerTime.Time = -1;
 						}
-						Utilities.Log($"[Leaderboard] {playerTime.Name} - No result -1", Utilities.LogLevel.Debug);
 					}
 				}
 
