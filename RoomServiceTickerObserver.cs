@@ -38,6 +38,9 @@ namespace RoomService
 				// Check if the time string has changed
 				if (timeString != newTimeString)
 				{
+					// Store it before parsing, so a string that can't be parsed is only logged once instead of every frame
+					timeString = newTimeString;
+
 					try
 					{
 						// Parse the time string into a TimeSpan
@@ -45,11 +48,8 @@ namespace RoomService
 
 						if (TimeSpan.TryParseExact(newTimeString, new[] { @"hh\:mm\:ss", @"mm\:ss" }, null, out timeSpan))
 						{
-							// Convert the TimeSpan into total seconds  
+							// Convert the TimeSpan into total seconds
 							time = (int)timeSpan.TotalSeconds;
-
-							// Update the time string
-							timeString = newTimeString;
 
 							// Invoke the event with the new time
 							RoomService.Plugin.Instance.LobbyTimerAction?.Invoke(time);

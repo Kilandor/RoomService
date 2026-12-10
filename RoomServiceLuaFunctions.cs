@@ -9,6 +9,7 @@ using ZeepSDK.Scripting.ZUA;
 using System.IO;
 using Newtonsoft.Json;
 using System.Globalization;
+using System.Text;
 using Newtonsoft.Json.Linq;
 using RoomService;
 
@@ -357,7 +358,7 @@ namespace RoomService
 		/// <h3>Source Code</h3>
 		private void Implementation(int[] values, int baseline, int dnf)
 		{
-			if (!RoomServiceUtils.IsOnlineHost())
+			if (!RoomServiceUtils.IsOnlineHost() || values == null)
 			{
 				return;
 			}
@@ -557,7 +558,7 @@ namespace RoomService
 				return;
 			}
 
-			if (string.IsNullOrEmpty(name.Trim()))
+			if (string.IsNullOrWhiteSpace(name))
 			{
 				return;
 			}
@@ -595,7 +596,7 @@ namespace RoomService
 				return;
 			}
 
-			if (string.IsNullOrEmpty(message.Trim()))
+			if (string.IsNullOrWhiteSpace(message))
 			{
 				return;
 			}
@@ -713,7 +714,7 @@ namespace RoomService
 				return -1;
 			}
 
-			return ZeepkistNetwork.CurrentLobby?.Playlist.Count ?? -1;
+			return ZeepkistNetwork.CurrentLobby?.Playlist?.Count ?? -1;
 		}
 	}
 
@@ -897,28 +898,24 @@ namespace RoomService
 		}
 
 		/// @details
-		/// Usage: @code RoomService.SaveLogger(); @endcode
-		/// 
+		/// Usage: @code RoomService.SaveLogger("results"); @endcode
+		/// @param fileName File name, .json is added if missing. Invalid file name characters are replaced with _.
+		///
+		/// The file is saved in RoomService's storage folder: %AppData%\\Zeepkist\\Mods\\RoomService
+		///
 		/// <h3>Source Code</h3>
 		private void Implementation(string fileName)
 		{
-			if (!RoomServiceUtils.IsOnlineHost())
+			if (!RoomServiceUtils.IsOnlineHost() || string.IsNullOrWhiteSpace(fileName))
 			{
 				return;
 			}
 
-			// Remove invalid characters from the file name
-			string sanitizedFileName = string.Concat(fileName.Split(Path.GetInvalidFileNameChars()));
-
-			// Ensure the file name ends with a .txt extension
-			if (!sanitizedFileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+			// Ensure the file name ends with a .json extension
+			if (!fileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
 			{
-				sanitizedFileName += ".json";
+				fileName += ".json";
 			}
-
-			// Get the plugin folder path and combine it with the sanitized file name
-			string pluginFolderPath = BepInEx.Paths.PluginPath;
-			string filePath = Path.Combine(pluginFolderPath, sanitizedFileName);
 
 			// Combine the dictionaries into a JSON-serializable structure
 			var combinedData = new List<object>();
@@ -943,7 +940,9 @@ namespace RoomService
 
 			// Serialize to JSON
 			string json = JsonConvert.SerializeObject(combinedData, Formatting.Indented);
-			File.WriteAllText(filePath, json);
+
+			// Mod storage sanitizes the name and keeps the file in RoomService's own folder
+			Plugin.Instance.Storage.SaveToFile(fileName, Encoding.UTF8.GetBytes(json));
 		}
 	}
 
@@ -1081,38 +1080,31 @@ namespace RoomService
 		/// <h3>Source Code</h3>
 		private string Implementation(float time, int precision)
 		{
-			if (!RoomServiceUtils.IsOnlineHost())
-			{
-				return "";
-			}
+			// Keep precision in the range Math.Round supports
+			precision = Math.Max(0, Math.Min(15, precision));
 
-			// Ensure precision is not negative
-			if (precision < 0)
-			{
-				precision = 0;
-			}
-
-			if (float.IsNegativeInfinity(time) || float.IsPositiveInfinity(time) || float.IsNaN(time))
-				time = 0.0f;
-			if (time < 0.0f)
+			if (float.IsInfinity(time) || float.IsNaN(time) || time < 0.0f)
 				time = 0.0f;
 
-			TimeSpan timeSpan = time != 0.0f ? TimeSpan.FromSeconds(time) : TimeSpan.Zero;
+			// Round first so a carry moves into the seconds (59.9996 -> 01:00.000, not 00:59.000)
+			double rounded = Math.Round((double)time, precision);
+			long wholeSeconds = (long)Math.Floor(rounded);
+			long hours = wholeSeconds / 3600;
+			long minutes = (wholeSeconds % 3600) / 60;
+			long seconds = wholeSeconds % 60;
 
-			// Calculate fractional seconds and format milliseconds with precision
-			double fractionalSeconds = time - Math.Floor(time);
-			// If it rounds to 1000, reset it to 0 to avoid overflow
-			if (Math.Round(fractionalSeconds * Math.Pow(10, precision)) >= Math.Pow(10, precision))
-				fractionalSeconds = 0;
-			string milliseconds = Math.Round(fractionalSeconds * Math.Pow(10, precision))
-				.ToString(CultureInfo.InvariantCulture).PadLeft(precision, '0');
+			string fraction = "";
+			if (precision > 0)
+			{
+				double digits = Math.Round((rounded - wholeSeconds) * Math.Pow(10, precision));
+				fraction = "." + digits.ToString("0", CultureInfo.InvariantCulture).PadLeft(precision, '0');
+			}
 
-			if (time < 3600.0f)
-				return string.Format(CultureInfo.InvariantCulture, "{0:D2}:{1:D2}.{2}",
-					timeSpan.Minutes, timeSpan.Seconds, milliseconds);
-			else
-				return string.Format(CultureInfo.InvariantCulture, "{0:D2}:{1:D2}:{2:D2}.{3}",
-					timeSpan.Hours, timeSpan.Minutes, timeSpan.Seconds, milliseconds);
+			if (hours == 0)
+				return string.Format(CultureInfo.InvariantCulture, "{0:D2}:{1:D2}{2}", minutes, seconds, fraction);
+
+			// Total hours, so times of a day or more don't wrap back to 00
+			return string.Format(CultureInfo.InvariantCulture, "{0:D2}:{1:D2}:{2:D2}{3}", hours, minutes, seconds, fraction);
 		}
 	}
 	
@@ -1134,7 +1126,7 @@ namespace RoomService
 		/// <h3>Source Code</h3>
 		private void Implementation()
 		{
-			if (!RoomServiceUtils.IsOnlineHost())
+			if (!RoomServiceUtils.IsOnlineHost() || ZeepkistNetwork.PlayerList == null)
 			{
 				return;
 			}
@@ -1214,12 +1206,12 @@ namespace RoomService
 
 			List<PlayerTime> luaPlayers = new List<PlayerTime>();
 			
-			List<ZeepkistNetworkPlayer> players = new List<ZeepkistNetworkPlayer>(ZeepkistNetwork.Players.Values);
+			List<ZeepkistNetworkPlayer> players = ZeepkistNetwork.Players != null ? new List<ZeepkistNetworkPlayer>(ZeepkistNetwork.Players.Values) : new List<ZeepkistNetworkPlayer>();
 			foreach(ZeepkistNetworkPlayer player in players)
 			{
 				// Use existing player data first
 				PlayerTime playerTime = null;
-				if(Plugin.Instance.playerTimes.ContainsKey(hash))
+				if (hash != null && Plugin.Instance.playerTimes.ContainsKey(hash))
 					playerTime = Plugin.Instance.playerTimes[hash].Find(p => p.SteamID == player.SteamID);
 
 				if (playerTime == null)
@@ -1270,7 +1262,7 @@ namespace RoomService
 		/// <h3>Source Code</h3>
 		private PlayerTime Implementation(string playerName)
 		{
-			if (!RoomServiceUtils.IsOnlineHost() || playerName == "")
+			if (!RoomServiceUtils.IsOnlineHost() || string.IsNullOrEmpty(playerName))
 			{
 				return new PlayerTime();
 			}
@@ -1279,7 +1271,7 @@ namespace RoomService
 			string hash = ZeepSDK.Level.LevelApi.CurrentHash;
 			
 			PlayerTime playerTime = null;
-			if(Plugin.Instance.playerTimes.ContainsKey(hash))
+			if (hash != null && Plugin.Instance.playerTimes.ContainsKey(hash))
 				playerTime = Plugin.Instance.playerTimes[hash].Find(p => p.Name == playerName);
 			
 			if(playerTime != null)
@@ -1288,7 +1280,7 @@ namespace RoomService
 			}
 			
 			// if not found, create new playertime from game if player exists
-			List<ZeepkistNetworkPlayer> players = new List<ZeepkistNetworkPlayer>(ZeepkistNetwork.Players.Values);
+			List<ZeepkistNetworkPlayer> players = ZeepkistNetwork.Players != null ? new List<ZeepkistNetworkPlayer>(ZeepkistNetwork.Players.Values) : new List<ZeepkistNetworkPlayer>();
 			ZeepkistNetworkPlayer p = players.Find(p => p.Username == playerName);
 			if (p == null)
 				return new PlayerTime();
@@ -1346,7 +1338,7 @@ namespace RoomService
 			string hash = ZeepSDK.Level.LevelApi.CurrentHash;
 			
 			PlayerTime playerTime = null;
-			if(Plugin.Instance.playerTimes.ContainsKey(hash))
+			if (hash != null && Plugin.Instance.playerTimes.ContainsKey(hash))
 				playerTime = Plugin.Instance.playerTimes[hash].Find(p => p.SteamID == steamID);
 			
 			if(playerTime != null)
@@ -1355,7 +1347,7 @@ namespace RoomService
 			}
 			
 			// if not found, create new playertime from game if player exists
-			List<ZeepkistNetworkPlayer> players = new List<ZeepkistNetworkPlayer>(ZeepkistNetwork.Players.Values);
+			List<ZeepkistNetworkPlayer> players = ZeepkistNetwork.Players != null ? new List<ZeepkistNetworkPlayer>(ZeepkistNetwork.Players.Values) : new List<ZeepkistNetworkPlayer>();
 			ZeepkistNetworkPlayer p = players.Find(p => p.SteamID == steamID);
 			if (p == null)
 				return new PlayerTime();
@@ -1390,9 +1382,10 @@ namespace RoomService
 		///
 		/// Saves a Lua table as JSON in RoomService's storage. An existing file with the same name is replaced.
 		/// Tables with sequential keys 1..n are saved as arrays, any other table as an object.
-		/// Functions, userdata and nil values are not saved.
+		/// Functions, userdata and nil values are not saved. Keys that are not strings or numbers are skipped.
+		/// A table that contains itself, or is nested more than 100 levels deep, can't be saved.
 		///
-		/// @param name File name without extension, invalid path characters are removed.
+		/// @param name File name without extension, invalid path characters are replaced with _.
 		/// @param data The table to save.
 		///
 		/// @return true if the file was saved, false on error (see the log).
@@ -1402,10 +1395,22 @@ namespace RoomService
 		/// <h3>Source Code</h3>
 		private bool Implementation(string name, Table data)
 		{
+			if (data == null)
+			{
+				Utilities.Log("SaveData: no table given", Utilities.LogLevel.Warning);
+				return false;
+			}
+
 			try
 			{
-				Plugin.Instance.Storage.SaveToJson(LuaStorageUtils.FileName(name), LuaStorageUtils.ToPlain(data));
-				return true;
+				string file = LuaStorageUtils.FileName(name);
+				JToken json = JToken.FromObject(LuaStorageUtils.ToPlain(data));
+				Plugin.Instance.Storage.SaveToJson(file, json);
+
+				// ZeepSDK logs and swallows its own write errors, so read the file back to confirm it was written
+				JToken expected = JsonConvert.DeserializeObject<JToken>(json.ToString(Formatting.None));
+				JToken saved = Plugin.Instance.Storage.LoadFromJson<JToken>(file);
+				return JToken.DeepEquals(expected, saved);
 			}
 			catch (Exception e)
 			{
@@ -1532,7 +1537,9 @@ namespace RoomService
 					return false;
 				}
 				Plugin.Instance.Storage.DeleteJsonFile(file);
-				return true;
+
+				// ZeepSDK logs and swallows its own delete errors, so check the file is really gone
+				return !Plugin.Instance.Storage.JsonFileExists(file);
 			}
 			catch (Exception e)
 			{

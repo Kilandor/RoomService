@@ -62,6 +62,10 @@ namespace RoomService
 				}
 
 				string hash = ZeepSDK.Level.LevelApi.CurrentHash;
+				if (hash == null)
+				{
+					return;
+				}
 				bool firstRun = false;
 
 				//Check if the level exists in the dictionary
@@ -128,9 +132,9 @@ namespace RoomService
 
 					if (Plugin.Instance.debugEnabled.Value)
 					{
-						if (player.SteamID != updatedPlayer.SteamID)
-							updatedPlayer = player;
-						if (updatedPlayer.CurrentResult == null)
+						// Local copy, reassigning updatedPlayer would break the match for later players in the loop
+						ZeepkistNetworkPlayer checkedPlayer = player.SteamID == updatedPlayer.SteamID ? updatedPlayer : player;
+						if (checkedPlayer.CurrentResult == null)
 						{
 							Utilities.Log(
 								$"[Leaderboard] {playerTime.Name} - Current Result null",
@@ -141,11 +145,11 @@ namespace RoomService
 							LeaderboardItem lbItem = ZeepkistNetwork.GetLeaderboardEntry(player.SteamID);
 							if (lbItem.Username != "")
 							{
-								if (updatedPlayer.CurrentResult.Time != lbItem.Time)
+								if (checkedPlayer.CurrentResult.Time != lbItem.Time)
 								{
 									Utilities.Log(
-										$"[Leaderboard] {playerTime.Name} - ZN {updatedPlayer.CurrentResult.Time} | Leaderboard  {lbItem.Time}",
-										Utilities.LogLevel.Error);
+										$"[Leaderboard] {playerTime.Name} - ZN {checkedPlayer.CurrentResult.Time} | Leaderboard  {lbItem.Time}",
+										Utilities.LogLevel.Warning);
 								}
 								else
 								{
@@ -264,6 +268,7 @@ namespace RoomService
 			ScriptingApi.RegisterFunction<GetLeaderboardEntry>();
 			ScriptingApi.RegisterFunction<GetLeaderboardOverride>();
 			ScriptingApi.RegisterFunction<GetLeaderboard>();
+			ScriptingApi.RegisterFunction<GetPlayerAtPosition>();
 
 			//Logger
 			ScriptingApi.RegisterFunction<ClearLogger>();
