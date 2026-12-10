@@ -9,6 +9,8 @@ using ZeepSDK.Scripting.ZUA;
 using System.IO;
 using Newtonsoft.Json;
 using System.Globalization;
+using Newtonsoft.Json.Linq;
+using RoomService;
 
 namespace RoomService
 {
@@ -624,7 +626,7 @@ namespace RoomService
                 return;
             }
 
-            ChatApi.SendMessage("/servermessage remove");
+                ChatApi.SendMessage("/servermessage remove");
         }
     }
 
@@ -1371,4 +1373,199 @@ namespace RoomService
         }
     }
     
+}
+
+/// @brief Lua function to save a table to a JSON file
+public class SaveData : ILuaFunction
+{
+    public string Namespace => "RoomService";
+
+    public string Name => "SaveData";
+
+    public Delegate CreateFunction()
+    {
+        return new Func<string, Table, bool>(Implementation);
+    }
+
+    /// @details
+    /// Usage: @code RoomService.SaveData(name, data); @endcode
+    ///
+    /// Saves a Lua table as JSON in RoomService's storage. An existing file with the same name is replaced.
+    /// Tables with sequential keys 1..n are saved as arrays, any other table as an object.
+    /// Functions, userdata and nil values are not saved.
+    ///
+    /// @param name File name without extension, invalid path characters are removed.
+    /// @param data The table to save.
+    ///
+    /// @return true if the file was saved, false on error (see the log).
+    ///
+    /// Example RoomService.SaveData("presets", { default = { hostName = "Byte_B0t", tips = { "Tip 1", "Tip 2" } } })
+    ///
+    /// <h3>Source Code</h3>
+    private bool Implementation(string name, Table data)
+    {
+        try
+        {
+            Plugin.Instance.Storage.SaveToJson(LuaStorageUtils.FileName(name), LuaStorageUtils.ToPlain(data));
+            return true;
+        }
+        catch (Exception e)
+        {
+            Utilities.Log(e.ToString(), Utilities.LogLevel.Error);
+            return false;
+        }
+    }
+}
+
+/// @brief Lua function to load a table from a JSON file
+public class LoadData : ILuaFunction
+{
+    public string Namespace => "RoomService";
+
+    public string Name => "LoadData";
+
+    public Delegate CreateFunction()
+    {
+        return new Func<Script, string, DynValue>(Implementation);
+    }
+
+    /// @details
+    /// Usage: @code RoomService.LoadData(name); @endcode
+    ///
+    /// Loads a file saved with RoomService.SaveData and returns it as a Lua table.
+    /// All numbers are returned as Lua numbers (double).
+    ///
+    /// @param name File name without extension, the same name used with SaveData.
+    ///
+    /// @return A Lua table, or nil if the file does not exist or could not be read.
+    ///
+    /// Example local presets = RoomService.LoadData("presets")
+    ///         if presets then print(presets.default.hostName) end
+    ///
+    /// <h3>Source Code</h3>
+    private DynValue Implementation(Script script, string name)
+    {
+        string file = LuaStorageUtils.FileName(name);
+        if (!Plugin.Instance.Storage.JsonFileExists(file))
+        {
+            return DynValue.Nil;
+        }
+
+        try
+        {
+            JToken token = Plugin.Instance.Storage.LoadFromJson<JToken>(file);
+            return LuaStorageUtils.FromJson(script, token);
+        }
+        catch (Exception e)
+        {
+            Utilities.Log(e.ToString(), Utilities.LogLevel.Error);
+            return DynValue.Nil;
+        }
+    }
+}
+
+/// @brief Lua function to check if a JSON file exists
+public class DataExists : ILuaFunction
+{
+    public string Namespace => "RoomService";
+
+    public string Name => "DataExists";
+
+    public Delegate CreateFunction()
+    {
+        return new Func<string, bool>(Implementation);
+    }
+
+    /// @details
+    /// Usage: @code RoomService.DataExists(name); @endcode
+    ///
+    /// @param name File name without extension, the same name used with SaveData.
+    ///
+    /// @return true if the file exists, otherwise false.
+    ///
+    /// Example if not RoomService.DataExists("presets") then RoomService.SaveData("presets", {}) end
+    ///
+    /// <h3>Source Code</h3>
+    private bool Implementation(string name)
+    {
+        try
+        {
+            return Plugin.Instance.Storage.JsonFileExists(LuaStorageUtils.FileName(name));
+        }
+        catch (Exception e)
+        {
+            Utilities.Log(e.ToString(), Utilities.LogLevel.Error);
+            return false;
+        }
+    }
+}
+
+/// @brief Lua function to delete a JSON file
+public class DeleteData : ILuaFunction
+{
+    public string Namespace => "RoomService";
+
+    public string Name => "DeleteData";
+
+    public Delegate CreateFunction()
+    {
+        return new Func<string, bool>(Implementation);
+    }
+
+    /// @details
+    /// Usage: @code RoomService.DeleteData(name); @endcode
+    ///
+    /// Deletes a file saved with RoomService.SaveData.
+    ///
+    /// @param name File name without extension, the same name used with SaveData.
+    ///
+    /// @return true if the file was deleted, false if it did not exist or on error (see the log).
+    ///
+    /// Example RoomService.DeleteData("presets")
+    ///
+    /// <h3>Source Code</h3>
+    private bool Implementation(string name)
+    {
+        string file = LuaStorageUtils.FileName(name);
+        try
+        {
+            if (!Plugin.Instance.Storage.JsonFileExists(file))
+            {
+                return false;
+            }
+            Plugin.Instance.Storage.DeleteJsonFile(file);
+            return true;
+        }
+        catch (Exception e)
+        {
+            Utilities.Log(e.ToString(), Utilities.LogLevel.Error);
+            return false;
+        }
+    }
+}
+
+/// @brief Lua function to get the local player's SteamID
+public class GetLocalSteamID : ILuaFunction
+{
+	public string Namespace => "RoomService";
+
+	public string Name => "GetLocalSteamID";
+
+	public Delegate CreateFunction()
+	{
+		return new Func<string>(Implementation);
+	}
+
+	/// @details
+	/// Usage: @code RoomService.GetLocalSteamID(); @endcode
+	///
+	/// @return The SteamID64 of the player running the script, as a string.
+	///
+	/// Example local id = RoomService.GetLocalSteamID() -- "76561197993793009"
+	///
+	/// <h3>Source Code</h3>
+	private string Implementation()
+	{
+		return Steamworks.SteamClient.SteamId.Value.ToString();
+	}
 }

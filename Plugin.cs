@@ -8,6 +8,7 @@ using System.Collections.Generic;
 using System.Linq;
 using BepInEx.Configuration;
 using BepInEx.Logging;
+using ZeepSDK.Storage;
 
 namespace RoomService
 {
@@ -38,6 +39,7 @@ namespace RoomService
         public static Plugin Instance;
         
         public static ManualLogSource baseLogger;
+        public IModStorage Storage { get; private set; }
         
         public ConfigEntry<bool> debugEnabled;
 
@@ -207,6 +209,7 @@ namespace RoomService
             harmony.PatchAll();
 
             Instance = this;
+            Storage = StorageApi.CreateModStorage(this);
             baseLogger = Logger;
 
             //Register all required types.
@@ -255,6 +258,7 @@ namespace RoomService
             ScriptingApi.RegisterFunction<GetPlayer>();
             ScriptingApi.RegisterFunction<GetPlayerBySteamID>();
             ScriptingApi.RegisterFunction<GetAllPlayers>();
+            ScriptingApi.RegisterFunction<GetLocalSteamID>();
 
             //Leaderboard
             ScriptingApi.RegisterFunction<GetLeaderboardEntry>();
@@ -271,6 +275,12 @@ namespace RoomService
             ScriptingApi.RegisterFunction<GetCurrentTime>();
             ScriptingApi.RegisterFunction<GenerateRandomNumber>();
             ScriptingApi.RegisterFunction<SecondsToTime>();
+            
+            //LuaStorage
+            ScriptingApi.RegisterFunction<SaveData>();
+            ScriptingApi.RegisterFunction<LoadData>();
+            ScriptingApi.RegisterFunction<DataExists>();
+            ScriptingApi.RegisterFunction<DeleteData>();
             
             debugEnabled = Config.Bind("9. Dev / Debug", "Debug Logs", false, "Provides extra output in logs for troubleshooting.");
 
