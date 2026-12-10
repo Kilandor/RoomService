@@ -4,7 +4,7 @@
     <TargetFramework>net472</TargetFramework>
     <AssemblyName>RoomService</AssemblyName>
     <Description>Expands functionality and events to Zua scripting</Description>
-    <Version>2.3.1</Version>
+    <Version>2.5.0</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <LangVersion>latest</LangVersion>
     <RestoreAdditionalProjectSources>
@@ -35,4 +35,27 @@
   <ItemGroup Condition="'$(TargetFramework.TrimEnd(`0123456789`))' == 'net'">
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.2" PrivateAssets="all" />
   </ItemGroup>
+
+  <Target Name="CopyToDist" AfterTargets="Build">
+    <ItemGroup>
+      <!-- 1. The Main Project Files (Go to bin/.../_dist/) -->
+      <MainFiles Include="$(OutputPath)$(AssemblyName).dll" />
+      <MainFiles Include="$(OutputPath)$(AssemblyName).pdb" />
+
+      <!-- 2. The Library Dependencies (Go to bin/.../_dist/lib/) -->
+      <!-- <DependencyFiles Include="$(OutputPath)Microsoft.AspNetCore.Connections.Abstractions.dll" /> -->
+    </ItemGroup>
+
+    <!-- Copy Main Files to current build folder / _dist -->
+    <Copy SourceFiles="@(MainFiles)"
+          DestinationFolder="$(OutputPath)_dist\"
+          SkipUnchangedFiles="true" />
+
+    <!-- Copy Dependencies to current build folder / _dist / lib -->
+    <Copy SourceFiles="@(DependencyFiles)"
+          DestinationFolder="$(OutputPath)_dist\lib\"
+          SkipUnchangedFiles="true" />
+
+    <Message Importance="high" Text="Files staged in: $(OutputPath)_dist" />
+  </Target>
 </Project>
