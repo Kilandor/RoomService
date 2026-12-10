@@ -20,8 +20,9 @@ internal static class LuaStorageUtils
 
 	private static readonly char[] InvalidChars = Path.GetInvalidFileNameChars().Concat(Path.GetInvalidPathChars()).Distinct().ToArray();
 
-	/// Strings stay strings when loading, even if they look like dates
-	private static readonly JsonSerializerSettings LoadSettings = new JsonSerializerSettings { DateParseHandling = DateParseHandling.None };
+	/// Strings stay strings when loading, even if they look like dates,
+	/// and anything SaveData accepts can be read back (Json.NET stops at 64 levels by default)
+	private static readonly JsonSerializerSettings LoadSettings = new JsonSerializerSettings { DateParseHandling = DateParseHandling.None, MaxDepth = MaxDepth + 1 };
 
 	/// Full path for a Lua save. The lua_ prefix keeps Lua files apart from the plugin's own files,
 	/// invalid file name characters are replaced with _ (the same way ZeepSDK does).
@@ -32,11 +33,33 @@ internal static class LuaStorageUtils
 	}
 
 	/// Saves a table. Throws if the table can't be saved or the file can't be written.
+	/// Writes to a temporary file first, so a failed write never damages the previous save.
 	public static void Save(string name, Table data)
 	{
 		string json = JsonConvert.SerializeObject(ToPlain(data), Formatting.Indented);
 		Directory.CreateDirectory(StorageFolder);
-		File.WriteAllText(FilePath(name), json);
+
+		string path = FilePath(name);
+		string tempPath = path + ".tmp";
+		try
+		{
+			File.WriteAllText(tempPath, json);
+			if (File.Exists(path))
+			{
+				File.Replace(tempPath, path, null);
+			}
+			else
+			{
+				File.Move(tempPath, path);
+			}
+		}
+		finally
+		{
+			if (File.Exists(tempPath))
+			{
+				File.Delete(tempPath);
+			}
+		}
 	}
 
 	/// Loads a table, or nil if the file doesn't exist. Throws if the file can't be read or parsed.
